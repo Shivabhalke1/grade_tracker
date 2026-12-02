@@ -24,6 +24,17 @@ def build_parser() -> argparse.ArgumentParser:
     r = sub.add_parser("report", help="show a student's report card")
     r.add_argument("roll_no")
     sub.add_parser("ranking", help="show class ranking")
+    sub.add_parser("subjects", help="show subject-wise class averages")
+
+    rs = sub.add_parser("remove-student", help="remove a student by roll number")
+    rs.add_argument("roll_no")
+
+    rm = sub.add_parser("remove-mark", help="remove a subject mark for a student")
+    rm.add_argument("roll_no")
+    rm.add_argument("subject")
+
+    ex = sub.add_parser("export-csv", help="export gradebook to CSV")
+    ex.add_argument("--output", "-o", help="output CSV file path (default: stdout)")
 
     srv = sub.add_parser("serve", help="start the web server and UI")
     srv.add_argument("--host", default="127.0.0.1", help="bind host (default: 127.0.0.1)")
@@ -68,6 +79,31 @@ def main(argv=None) -> int:
             for i, s in enumerate(book.ranking(), start=1):
                 print(f"{i}. {s.name:<20} {s.average():6.2f}  {s.grade()}")
             print(f"Class average: {book.class_average():.2f}")
+
+        elif args.command == "subjects":
+            avgs = book.subject_averages()
+            if not avgs:
+                print("No marks recorded yet.")
+            for subject, avg in avgs.items():
+                print(f"  {subject:<15} {avg:6.2f}")
+
+        elif args.command == "remove-student":
+            removed = book.remove_student(args.roll_no)
+            storage.save(book, path)
+            print(f"Removed {removed.name} ({removed.roll_no}).")
+
+        elif args.command == "remove-mark":
+            book.remove_mark(args.roll_no, args.subject)
+            storage.save(book, path)
+            print(f"Removed {args.subject} mark for {args.roll_no}.")
+
+        elif args.command == "export-csv":
+            csv_text = book.to_csv()
+            if args.output:
+                Path(args.output).write_text(csv_text, encoding="utf-8")
+                print(f"Exported gradebook to {args.output}.")
+            else:
+                print(csv_text, end="")
 
     except (ValueError, KeyError) as exc:
         print(f"Error: {exc.args[0]}", file=sys.stderr)

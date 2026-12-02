@@ -15,6 +15,7 @@
       --primary-hover: #1d4ed8;
       --success: #16a34a;
       --danger: #dc2626;
+      --danger-hover: #b91c1c;
       --radius: 12px;
       --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
     }
@@ -30,7 +31,7 @@
     }
 
     .container {
-      max-width: 1040px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: 32px 20px 64px;
     }
@@ -54,6 +55,27 @@
       margin: 4px 0 0;
       color: var(--muted);
       font-size: 0.95rem;
+    }
+
+    .btn-export {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-export:hover {
+      background: #f1f5f9;
+      border-color: #cbd5e1;
     }
 
     .stats {
@@ -98,11 +120,33 @@
       border-radius: var(--radius);
       padding: 20px;
       box-shadow: var(--shadow);
+      margin-bottom: 24px;
     }
+
+    .grid .card { margin-bottom: 0; }
 
     .card h2 {
       margin: 0 0 14px;
       font-size: 1.1rem;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card-header h2 { margin: 0; }
+
+    .search-input {
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      min-width: 240px;
     }
 
     form {
@@ -148,6 +192,19 @@
 
     button:hover { background: var(--primary-hover); }
 
+    .btn-danger-sm {
+      padding: 5px 10px;
+      font-size: 0.8rem;
+      background: #fee2e2;
+      color: var(--danger);
+      border-radius: 6px;
+    }
+
+    .btn-danger-sm:hover {
+      background: var(--danger);
+      color: #fff;
+    }
+
     .toast {
       padding: 12px 16px;
       border-radius: 8px;
@@ -182,7 +239,9 @@
     }
 
     .badge {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       padding: 2px 8px;
       border-radius: 999px;
       font-size: 0.8rem;
@@ -191,6 +250,38 @@
       color: #1d4ed8;
       margin: 2px 4px 2px 0;
     }
+
+    .badge-remove {
+      background: none;
+      border: none;
+      padding: 0 2px;
+      color: #1d4ed8;
+      font-size: 0.9rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .badge-remove:hover {
+      background: none;
+      color: var(--danger);
+    }
+
+    .subject-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .subject-pill {
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .subject-pill strong { color: var(--text); }
+    .subject-pill span { color: var(--primary); font-weight: 700; margin-left: 6px; }
 
     .grade-pill {
       display: inline-block;
@@ -223,6 +314,7 @@
         <h1>Student Grade Tracker</h1>
         <p class="subtitle">Manage students, subject marks, averages, and class rankings.</p>
       </div>
+      <a class="btn-export" href="/api/export.csv" download="gradebook.csv">Export CSV</a>
     </header>
 
     <div id="toast" class="toast" role="status"></div>
@@ -281,7 +373,23 @@
     </section>
 
     <section class="card">
-      <h2>Class Ranking</h2>
+      <h2>Subject Averages</h2>
+      <div id="subject-averages" class="subject-pills">
+        <span style="color:#94a3b8">No marks recorded yet.</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Class Ranking</h2>
+        <input
+          type="search"
+          id="search-input"
+          class="search-input"
+          placeholder="Search by name or roll number..."
+          aria-label="Search students"
+        />
+      </div>
       <div style="overflow-x: auto;">
         <table>
           <thead>
@@ -292,10 +400,11 @@
               <th>Subjects &amp; Marks</th>
               <th>Average</th>
               <th>Grade</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="ranking-body">
-            <tr><td colspan="6" class="empty">Loading...</td></tr>
+            <tr><td colspan="7" class="empty">Loading...</td></tr>
           </tbody>
         </table>
       </div>
@@ -304,6 +413,7 @@
 
   <script>
     const toastEl = document.getElementById("toast");
+    let cachedRanking = [];
 
     function showToast(message, type = "success") {
       toastEl.textContent = message;
@@ -320,20 +430,97 @@
       return div.innerHTML;
     }
 
+    function renderRankingTable() {
+      const query = document.getElementById("search-input").value.trim().toLowerCase();
+      const tbody = document.getElementById("ranking-body");
+
+      const filtered = cachedRanking
+        .map((s, idx) => ({ ...s, rank: idx + 1 }))
+        .filter((s) =>
+          !query ||
+          s.name.toLowerCase().includes(query) ||
+          s.roll_no.toLowerCase().includes(query)
+        );
+
+      if (cachedRanking.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">No students yet. Add one above to get started.</td></tr>';
+        return;
+      }
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="empty">No matching students found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s) => {
+        const badges = Object.entries(s.marks || {})
+          .map(([subj, val]) => `
+            <span class="badge">
+              ${escapeHtml(subj)}: ${Number(val).toFixed(1)}
+              <button
+                type="button"
+                class="badge-remove"
+                title="Remove ${escapeHtml(subj)} mark"
+                onclick="deleteMark('${escapeHtml(s.roll_no)}', '${escapeHtml(subj)}')"
+              >&times;</button>
+            </span>
+          `)
+          .join("");
+        return `
+          <tr>
+            <td>#${s.rank}</td>
+            <td><strong>${escapeHtml(s.roll_no)}</strong></td>
+            <td>${escapeHtml(s.name)}</td>
+            <td>${badges || '<span style="color:#94a3b8">No marks yet</span>'}</td>
+            <td>${Number(s.average).toFixed(2)}</td>
+            <td><span class="grade-pill grade-${escapeHtml(s.grade)}">${escapeHtml(s.grade)}</span></td>
+            <td>
+              <button
+                type="button"
+                class="btn-danger-sm"
+                onclick="deleteStudent('${escapeHtml(s.roll_no)}')"
+              >Delete</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function loadSubjects() {
+      const res = await fetch("/api/subjects");
+      const data = await res.json();
+      const subjects = data.subjects || [];
+      const container = document.getElementById("subject-averages");
+
+      if (subjects.length === 0) {
+        container.innerHTML = '<span style="color:#94a3b8">No marks recorded yet.</span>';
+        return;
+      }
+
+      container.innerHTML = subjects
+        .map((item) => `
+          <div class="subject-pill">
+            <strong>${escapeHtml(item.subject)}</strong>
+            <span>${Number(item.average).toFixed(2)}</span>
+          </div>
+        `)
+        .join("");
+    }
+
     async function loadRanking() {
       const res = await fetch("/api/ranking");
       const data = await res.json();
-      const ranking = data.ranking || [];
+      cachedRanking = data.ranking || [];
 
-      document.getElementById("stat-count").textContent = ranking.length;
+      document.getElementById("stat-count").textContent = cachedRanking.length;
       document.getElementById("stat-average").textContent = Number(data.class_average || 0).toFixed(2);
       document.getElementById("stat-top").textContent =
-        ranking.length > 0 ? `${ranking[0].name} (${ranking[0].average.toFixed(1)})` : "—";
+        cachedRanking.length > 0 ? `${cachedRanking[0].name} (${cachedRanking[0].average.toFixed(1)})` : "—";
 
       const select = document.getElementById("mark-roll-no");
       const previous = select.value;
       select.innerHTML = '<option value="">Select a student...</option>';
-      ranking.forEach((s) => {
+      cachedRanking.forEach((s) => {
         const opt = document.createElement("option");
         opt.value = s.roll_no;
         opt.textContent = `${s.roll_no} — ${s.name}`;
@@ -341,28 +528,38 @@
       });
       if (previous) select.value = previous;
 
-      const tbody = document.getElementById("ranking-body");
-      if (ranking.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="empty">No students yet. Add one above to get started.</td></tr>';
+      renderRankingTable();
+      await loadSubjects();
+    }
+
+    async function deleteStudent(rollNo) {
+      const res = await fetch(`/api/students/${encodeURIComponent(rollNo)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to remove student.", "error");
         return;
       }
-
-      tbody.innerHTML = ranking.map((s, idx) => {
-        const badges = Object.entries(s.marks || {})
-          .map(([subj, val]) => `<span class="badge">${escapeHtml(subj)}: ${Number(val).toFixed(1)}</span>`)
-          .join("");
-        return `
-          <tr>
-            <td>#${idx + 1}</td>
-            <td><strong>${escapeHtml(s.roll_no)}</strong></td>
-            <td>${escapeHtml(s.name)}</td>
-            <td>${badges || '<span style="color:#94a3b8">No marks yet</span>'}</td>
-            <td>${Number(s.average).toFixed(2)}</td>
-            <td><span class="grade-pill grade-${escapeHtml(s.grade)}">${escapeHtml(s.grade)}</span></td>
-          </tr>
-        `;
-      }).join("");
+      showToast(`Removed ${data.name} (${data.deleted}).`);
+      await loadRanking();
     }
+
+    async function deleteMark(rollNo, subject) {
+      const res = await fetch(
+        `/api/students/${encodeURIComponent(rollNo)}/marks/${encodeURIComponent(subject)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Failed to remove mark.", "error");
+        return;
+      }
+      showToast(`Removed ${subject} mark for ${data.name}.`);
+      await loadRanking();
+    }
+
+    document.getElementById("search-input").addEventListener("input", renderRankingTable);
 
     document.getElementById("student-form").addEventListener("submit", async (e) => {
       e.preventDefault();

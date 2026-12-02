@@ -75,6 +75,37 @@ class TestGradeTrackerServer(unittest.TestCase):
         self.assertEqual(len(ranking["ranking"]), 1)
         self.assertEqual(ranking["class_average"], 95.0)
 
+        # Subject averages endpoint
+        status, subjects = self._request("GET", "/api/subjects")
+        self.assertEqual(status, 200)
+        self.assertEqual(subjects["subjects"], [{"subject": "Math", "average": 95.0}])
+
+        # CSV export endpoint
+        with urlopen(f"{self.base_url}/api/export.csv") as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertIn("text/csv", resp.headers.get("Content-Type", ""))
+            csv_body = resp.read().decode("utf-8")
+            self.assertIn("roll_no,name,Math,average,grade", csv_body)
+            self.assertIn("S101,Asha Rao,95.00,95.00,A+", csv_body)
+
+        # Delete mark
+        status, after_del_mark = self._request("DELETE", "/api/students/S101/marks/Math")
+        self.assertEqual(status, 200)
+        self.assertEqual(after_del_mark["marks"], {})
+
+        # Delete missing mark returns 404
+        status, _ = self._request("DELETE", "/api/students/S101/marks/Math")
+        self.assertEqual(status, 404)
+
+        # Delete student
+        status, deleted = self._request("DELETE", "/api/students/S101")
+        self.assertEqual(status, 200)
+        self.assertEqual(deleted["deleted"], "S101")
+
+        # Delete missing student returns 404
+        status, _ = self._request("DELETE", "/api/students/S101")
+        self.assertEqual(status, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

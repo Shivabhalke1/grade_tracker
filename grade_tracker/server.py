@@ -53,6 +53,15 @@ def create_handler(data_path: Path, lock: threading.Lock | None = None):
             self.end_headers()
             self.wfile.write(html_bytes)
 
+        def _send_csv(self, status: int, csv_text: str, filename: str = "gradebook.csv") -> None:
+            body = csv_text.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/csv; charset=utf-8")
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def _read_json_body(self) -> dict[str, Any]:
             length_header = self.headers.get("Content-Length")
             if not length_header:
@@ -113,6 +122,27 @@ def create_handler(data_path: Path, lock: threading.Lock | None = None):
                         "class_average": round(book.class_average(), 2),
                     },
                 )
+                return
+
+            if path == "/api/subjects":
+                with file_lock:
+                    book = storage.load(resolved_path)
+                averages = book.subject_averages()
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "subjects": [
+                            {"subject": subj, "average": avg}
+                            for subj, avg in averages.items()
+                        ]
+                    },
+                )
+                return
+
+            if path == "/api/export.csv":
+                with file_lock:
+                    book = storage.load(resolved_path)
+                self._send_csv(HTTPStatus.OK, book.to_csv())
                 return
 
             if path.startswith("/api/students/"):
@@ -208,6 +238,55 @@ def create_handler(data_path: Path, lock: threading.Lock | None = None):
                     student = book.get(roll_no)
 
                 self._send_json(HTTPStatus.OK, _student_to_dict(student))
+                return
+
+            self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+
+        def do_DELETE(self) -> None:
+            parsed = urlparse(self.path)
+            path = parsed.path
+
+            if path.startswith("/api/students/") and "/marks/" in path:
+                rest = path[len("/api/students/") :]
+                roll_part, _, subj_part = rest.partition("/marks/")
+                roll_no = unquote(roll_part).strip("/")
+                subject = unquote(subj_part).strip("/")
+                if not roll_no or not subject or "/" in roll_no or "/" in subject:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+                    return
+
+                with file_lock:
+                    book = storage.load(resolved_path)
+                    try:
+                        book.remove_mark(roll_no, subject)
+                    except KeyError as exc:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": exc.args[0]})
+                        return
+                    storage.save(book, resolved_path)
+                    student = book.get(roll_no)
+
+                self._send_json(HTTPStatus.OK, _student_to_dict(student))
+                return
+
+            if path.startswith("/api/students/"):
+                roll_no = unquote(path[len("/api/students/") :]).strip("/")
+                if not roll_no or "/" in roll_no:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+                    return
+
+                with file_lock:
+                    book = storage.load(resolved_path)
+                    try:
+                        removed = book.remove_student(roll_no)
+                    except KeyError as exc:
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": exc.args[0]})
+                        return
+                    storage.save(book, resolved_path)
+
+                self._send_json(
+                    HTTPStatus.OK,
+                    {"deleted": removed.roll_no, "name": removed.name},
+                )
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})

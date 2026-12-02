@@ -23,12 +23,12 @@ No third-party packages are required.
 
 ## ✨ Features
 
-- Add students with a unique roll number
-- Record marks per subject, validated to the 0–100 range
+- Add and remove students by unique roll number
+- Record and remove marks per subject, validated to the 0–100 range
 - Automatic average and letter grade (A+ to F)
-- Individual report cards
-- Class ranking and class average
-- Built-in web dashboard UI and JSON REST API
+- Individual report cards, class ranking, and subject-wise class averages
+- Built-in web dashboard UI with live student search/filtering and JSON REST API
+- CSV export from both the CLI and web dashboard
 - Persistent JSON storage (thread-safe for web requests)
 - Friendly error messages (duplicate roll numbers, invalid marks, unknown students)
 - Unit tests covering core logic and HTTP endpoints
@@ -79,6 +79,10 @@ python3 -m grade_tracker add-mark S102 Math 58
 python3 -m grade_tracker list
 python3 -m grade_tracker report S101
 python3 -m grade_tracker ranking
+python3 -m grade_tracker subjects
+python3 -m grade_tracker export-csv --output grades.csv
+python3 -m grade_tracker remove-mark S102 Math
+python3 -m grade_tracker remove-student S102
 ```
 
 **Sample output**
@@ -107,8 +111,12 @@ Then open `http://127.0.0.1:8000` in your browser. (You can also run `python3 -m
 | `GET` | `/api/students` | List all students and class average |
 | `POST` | `/api/students` | Add a student (`{"roll_no", "name"}`) |
 | `GET` | `/api/students/<roll_no>` | Get an individual student's report |
+| `DELETE` | `/api/students/<roll_no>` | Remove a student |
 | `POST` | `/api/students/<roll_no>/marks` | Record a subject mark (`{"subject", "mark"}`) |
+| `DELETE` | `/api/students/<roll_no>/marks/<subject>` | Remove a subject mark |
 | `GET` | `/api/ranking` | Get ranked students and class average |
+| `GET` | `/api/subjects` | Get subject-wise class averages |
+| `GET` | `/api/export.csv` | Download gradebook as CSV |
 
 ### 5. Run the tests
 ```bash
@@ -117,9 +125,8 @@ python3 -m unittest discover tests -v
 
 ## 🔮 Future Improvements
 
-- CSV import/export
 - Weighted subjects and credits
-- Edit/delete student and mark entries from the UI
+- Inline editing of student names and marks in the UI
 
 ## 📄 License
 

@@ -40,6 +40,30 @@ class TestGradeBook(unittest.TestCase):
         self.assertEqual(letter_grade(49.9), "F")
         self.assertEqual(letter_grade(50), "D")
 
+    def test_remove_mark_and_student(self):
+        self.book.remove_mark("S1", "Physics")
+        self.assertEqual(self.book.get("S1").marks, {"Math": 95.0})
+        with self.assertRaises(KeyError):
+            self.book.remove_mark("S1", "Unknown")
+
+        removed = self.book.remove_student("S2")
+        self.assertEqual(removed.roll_no, "S2")
+        with self.assertRaises(KeyError):
+            self.book.get("S2")
+
+    def test_subject_averages(self):
+        self.assertEqual(
+            self.book.subject_averages(),
+            {"Math": 75.0, "Physics": 85.0},
+        )
+
+    def test_to_csv(self):
+        csv_text = self.book.to_csv()
+        lines = csv_text.strip().splitlines()
+        self.assertEqual(lines[0], "roll_no,name,Math,Physics,average,grade")
+        self.assertEqual(lines[1], "S1,Asha,95.00,85.00,90.00,A+")
+        self.assertEqual(lines[2], "S2,Ravi,55.00,,55.00,D")
+
 
 if __name__ == "__main__":
     unittest.main()
